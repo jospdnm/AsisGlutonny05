@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AsisGlutonny - Sistema de Control de Asistencia QR</title>
+    <link rel="stylesheet" href="Estilos.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- SDK oficial de EmailJS para enviar correos desde JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+</head>
+<body>
+
+    <header class="navbar">
+        <div class="logo">
+            <span class="badge-corp">ASISGLUTONNY</span>
+            <h1>Control de Asistencia</h1>
+        </div>
+        <nav class="nav-tabs">
+            <button class="tab-btn active" data-target="view-admin">1. Registro y Panel Jefe</button>
+            <button class="tab-btn" data-target="view-qr">2. Portal Escaneo QR</button>
+            <button class="tab-btn" data-target="view-checkin" id="nav-checkin-btn">
+                3. Marcar Asistencia <span id="lock-badge">🔒</span>
+            </button>
+        </nav>
+        <div class="live-clock" id="live-clock">00:00:00</div>
+    </header>
+
+    <main class="container">
+        <section id="view-admin" class="view-section active">
+            <div class="grid-admin">
+                
+                <!-- Formulario de Registro de Personal -->
+                <div class="card">
+                    <h2>Registrar Nuevo Empleado</h2>
+                    <p class="subtitle">La jornada se asigna automáticamente según el área.</p>
+                    
+                    <form id="form-register-user">
+                        <div class="form-group">
+                            <label for="emp-dni">DNI / Código de Empleado</label>
+                            <input type="text" id="emp-dni" placeholder="Ej. 74859612" required maxlength="10">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="emp-name">Nombre Completo</label>
+                            <input type="text" id="emp-name" placeholder="Ej. Carlos Mendoza" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="emp-area">Área de Trabajo</label>
+                            <select id="emp-area" required>
+                                <option value="">-- Seleccionar Área --</option>
+                                <option value="Producción">Producción (Jornada: 10 horas)</option>
+                                <option value="Atención al Cliente">Atención al Cliente (Jornada: 8 horas)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="emp-entry-time">Hora de Entrada Establecida</label>
+                            <input type="time" id="emp-entry-time" value="08:00" required>
+                        </div>
+
+                        <div class="info-box" id="schedule-preview">
+                            Selecciona un área para ver el cálculo de jornada.
+                        </div>
+
+                        <button type="submit" class="btn btn-primary btn-block">Registrar Empleado</button>
+                    </form>
+                </div>
+
+                <!-- Centro de Notificaciones al Jefe + Configuración de Correo -->
+                <div class="card card-alerts">
+                    <div class="card-header-flex">
+                        <div>
+                            <h2>🔔 Notificaciones al Jefe</h2>
+                            <p class="subtitle">Alertas en pantalla y envío automático por correo.</p>
+                        </div>
+                        <button type="button" id="btn-verify-absences" class="btn btn-warning">
+                            Verificar Faltas Ahora
+                        </button>
+                    </div>
+
+                    <!-- Configuración del correo destinatario del Jefe -->
+                    <form id="form-boss-email" class="boss-email-bar">
+                        <input type="email" id="boss-email-input" placeholder="Correo del Jefe (ej. jefe@empresa.com)" required>
+                        <button type="submit" class="btn btn-primary">Guardar Correo</button>
+                    </form>
+                    <small id="boss-email-status" class="hint mb-10"></small>
+
+                    <div id="boss-notifications" class="notifications-list"></div>
+                </div>
+            </div>
+
+            <!-- Tabla de Empleados -->
+            <div class="card mt-20">
+                <h2>Personal Registrado y Estado de Hoy</h2>
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>DNI</th>
+                                <th>Empleado</th>
+                                <th>Área</th>
+                                <th>Jornada</th>
+                                <th>Horario Establecido</th>
+                                <th>Hora Llegada</th>
+                                <th>Estado</th>
+                            </tr>
+                        </thead>
+                        <tbody id="employees-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 2: PORTAL QR -->
+        <section id="view-qr" class="view-section">
+            <div class="card qr-card">
+                <h2>Acceso mediante Código QR</h2>
+                <p class="subtitle">Escanea este código en la entrada para habilitar la página de Registro de Asistencia.</p>
+                <div class="qr-wrapper">
+                    <div id="qrcode"></div>
+                </div>
+                <p class="qr-token-text">Token de Sesión Activo: <strong id="qr-token-display"></strong></p>
+                <div class="qr-actions">
+                    <button type="button" id="btn-simulate-scan" class="btn btn-success btn-lg">
+                        📱 Simular Escaneo con Celular (Desbloquear Terminal)
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- VISTA 3: REGISTRO DE ASISTENCIA -->
+        <section id="view-checkin" class="view-section">
+            <div id="checkin-locked" class="card locked-card">
+                <div class="lock-icon">🔒</div>
+                <h2>Terminal Bloqueada</h2>
+                <p>Por seguridad, esta página solo se activa después de escanear el código QR de ingreso.</p>
+                <button type="button" class="btn btn-primary" id="btn-go-to-qr">Ir a Escanear QR</button>
+            </div>
+
+            <div id="checkin-unlocked" class="card checkin-card hidden">
+                <div class="status-pill-active">✅ Sesión QR Validada</div>
+                <h2>Marcar Asistencia de Ingreso</h2>
+                <p class="subtitle">Ingresa tu DNI para registrar tu hora de entrada y calcular tu salida.</p>
+
+                <form id="form-mark-attendance">
+                    <div class="form-group">
+                        <label for="checkin-dni">Ingresa tu DNI / Código</label>
+                        <input type="text" id="checkin-dni" placeholder="Ej. 74859612" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="checkin-custom-time">Hora de Marcación (Simulador de Prueba)</label>
+                        <input type="time" id="checkin-custom-time" required>
+                        <small class="hint">Puedes cambiar esta hora para probar llegadas puntuales o tardanzas.</small>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block btn-lg">Registrar Mi Asistencia</button>
+                </form>
+
+                <div id="checkin-receipt" class="receipt-box hidden"></div>
+
+                <div class="mt-20 text-center">
+                    <button type="button" id="btn-lock-session" class="btn btn-outline">Cerrar Sesión QR</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="app.js"></script>
+</body>
+</html>
